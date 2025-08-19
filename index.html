@@ -1,0 +1,200 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+<meta charset="UTF-8">
+<title>攻入怪獸大本營</title>
+<style>
+  body { margin:0; overflow:hidden; background:#cceeff; font-family:sans-serif; }
+  header {
+    position:fixed; top:0; left:0; width:100%; padding:10px;
+    display:flex; justify-content:space-between;
+    background:rgba(255,255,255,0.7); z-index:10;
+  }
+  #map { display:flex; justify-content:center; align-items:center; height:100vh; gap:50px; }
+  .icon { width:100px; height:100px; background:#999; border-radius:12px; cursor:pointer; display:flex; align-items:center; justify-content:center; }
+  #confirmBox { display:none; position:fixed; top:40%; left:50%; transform:translate(-50%,-50%); background:white; padding:20px; border-radius:10px; }
+  #gameCanvas { display:none; background:#87ceeb; }
+  button { margin:5px; padding:8px 15px; cursor:pointer; }
+</style>
+</head>
+<body>
+<header>
+  <h2>攻入怪獸大本營</h2>
+  <div>命值：<span id="hp">3</span></div>
+</header>
+
+<div id="map">
+  <div class="icon" onclick="openConfirm()">第一關</div>
+  <div class="icon" onclick="alert('第二關尚未開放')">第二關</div>
+</div>
+
+<div id="confirmBox">
+  <p>是否進入第一關？</p>
+  <button onclick="startGame(1)">進入</button>
+  <button onclick="closeConfirm()">取消</button>
+</div>
+
+<canvas id="gameCanvas" width="800" height="400"></canvas>
+
+<div id="resultBox" style="display:none; text-align:center; margin-top:100px;"></div>
+
+<script>
+let hp = 3;
+let playing = false;
+let player = {x:50, y:180, width:40, height:40, speed:5};
+let obstacles = [];
+let items = [];
+let distance = 0;
+let currentLevel = 1;
+let wingFlap = 0; // 翅膀拍動參數
+
+const canvas=document.getElementById("gameCanvas");
+const ctx=canvas.getContext("2d");
+
+let keys = {};
+
+// ----------------- UI -----------------
+function openConfirm(){ document.getElementById("confirmBox").style.display="block"; }
+function closeConfirm(){ document.getElementById("confirmBox").style.display="none"; }
+
+function startGame(level){
+  currentLevel = level;
+  document.getElementById("map").style.display="none";
+  document.getElementById("confirmBox").style.display="none";
+  document.getElementById("resultBox").style.display="none";
+  canvas.style.display="block";
+  playing=true;
+  hp=3;
+  distance=0;
+  obstacles=[];
+  items=[];
+  player.x=50; player.y=180; 
+  wingFlap = 0;
+  updateHP();
+  requestAnimationFrame(loop);
+}
+
+function updateHP(){ document.getElementById("hp").innerText = hp; }
+
+document.addEventListener('keydown', e=>{ keys[e.key]=true; });
+document.addEventListener('keyup', e=>{ keys[e.key]=false; });
+
+// ----------------- 畫飛龍 -----------------
+function drawDragon(x, y, width, height, flap){
+  ctx.save();
+  ctx.translate(x, y);
+  // 身體
+  ctx.fillStyle='orange';
+  ctx.fillRect(0, 0, width, height);
+  // 翅膀拍動
+  ctx.fillStyle='red';
+  ctx.beginPath();
+  let wingOffset = Math.sin(flap) * 10;
+  ctx.moveTo(width*0.5, height*0.3);
+  ctx.lineTo(-width*0.3, -height*0.5 + wingOffset);
+  ctx.lineTo(-width*0.3, height*1.5 - wingOffset);
+  ctx.closePath();
+  ctx.fill();
+  ctx.restore();
+}
+
+// ----------------- 遊戲邏輯 -----------------
+function loop(){
+  if(!playing) return;
+  ctx.clearRect(0,0,800,400);
+  distance++;
+  wingFlap += 0.3;
+
+  // 背景
+  ctx.fillStyle = currentLevel===1 ? '#87ceeb' : '#303030';
+  ctx.fillRect(0,0,800,400);
+
+  // 地板
+  ctx.fillStyle = currentLevel===1 ? 'green' : '#111';
+  ctx.fillRect(0,350,800,50);
+
+  // 玩家移動
+  if(keys['ArrowUp'] && player.y>0) player.y -= player.speed;
+  if(keys['ArrowDown'] && player.y<310) player.y += player.speed;
+  if(keys['ArrowLeft'] && player.x>0) player.x -= player.speed;
+  if(keys['ArrowRight'] && player.x<760) player.x += player.speed;
+
+  // 畫飛龍
+  drawDragon(player.x, player.y, player.width, player.height, wingFlap);
+
+  // 隨機生成障礙 & 寶物
+  let obsChance = currentLevel===1 ? 0.02 : 0.04;
+  if(Math.random() < obsChance){
+    let yPos = currentLevel===1 ? Math.random()*310 : Math.random()*310;
+    obstacles.push({x:800, y:yPos, width:30, height:30});
+  }
+
+  if(currentLevel===2 && Math.random() < 0.01){
+    let yItem = Math.random() * 310;
+    items.push({x:800, y:yItem, width:20, height:20});
+  }
+
+  // 移動障礙 & 碰撞
+  obstacles.forEach((o,i)=>{
+    o.x -= currentLevel===1 ? 5 : 6;
+    ctx.fillStyle='red';
+    ctx.fillRect(o.x,o.y,o.width,o.height);
+
+    if(player.x < o.x+o.width && player.x+player.width > o.x &&
+       player.y < o.y+o.height && player.y+player.height > o.y){
+      hp--;
+      updateHP();
+      obstacles.splice(i,1);
+      if(hp<=0){ endGame(false); }
+    }
+
+    if(o.x+o.width<0) obstacles.splice(i,1);
+  });
+
+  // 移動寶物 & 碰撞
+  items.forEach((item,i)=>{
+    item.x -= 6;
+    ctx.fillStyle='blue';
+    ctx.fillRect(item.x,item.y,item.width,item.height);
+
+    if(player.x < item.x+item.width && player.x+player.width > item.x &&
+       player.y < item.y+item.height && player.y+player.height > item.y){
+      hp++; 
+      updateHP();
+      items.splice(i,1);
+    }
+
+    if(item.x+item.width<0) items.splice(i,1);
+  });
+
+  // 判斷通關
+  let passDistance = currentLevel===1 ? 1000 : 1500;
+  if(distance >= passDistance){
+    if(currentLevel===1){
+      endGame(true,true); 
+    } else {
+      endGame(true,false); 
+    }
+    return;
+  }
+
+  requestAnimationFrame(loop);
+}
+
+function endGame(win,nextLevel=false){
+  playing=false;
+  let box = document.getElementById("resultBox");
+  box.style.display="block";
+  if(win){
+    if(nextLevel){
+      box.innerHTML = `<h2>第一關成功！</h2><button onclick="startGame(2)">前往第二關</button>`;
+    } else {
+      box.innerHTML = `<h2>第二關完成冒險！</h2><button onclick="location.reload()">回到地圖</button>`;
+    }
+  } else {
+    box.innerHTML = `<h2>失敗！</h2><button onclick="startGame(currentLevel)">重新挑戰</button>`;
+  }
+}
+</script>
+</body>
+</html>
